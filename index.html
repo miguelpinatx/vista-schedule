@@ -118,7 +118,7 @@ details.dsumwrap{margin-top:6px}details.dsumwrap>summary{cursor:pointer;font-wei
 <script>const SUPABASE_URL="https://httiqzrqpwfqpgctlmey.supabase.co";const SUPABASE_ANON_KEY="sb_publishable_hk5V9IDwfCfQPSJKJqaBeg_Bq_QX7vi";
 window.SUPABASE_URL=SUPABASE_URL;window.SUPABASE_ANON_KEY=SUPABASE_ANON_KEY;</script>
 </head><body>
-<!-- vsb-build 2026-11-23a --><title>Vista Schedule Builder</title>
+<!-- vsb-build 2026-12-04a --><title>Vista Schedule Builder</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
@@ -959,6 +959,20 @@ function mgrLinkRows(){return mgrLocs().map(l=>{const u=staffLink("Managers",l);
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-copyurl]");if(!b)return;const u=b.dataset.copyurl;try{await navigator.clipboard.writeText(u);toast("Link copied")}catch(x){toast(u)}});
 const isAdm=()=>S.canEdit&&!LOCK;
 function stState(){const L=S.lock;if(!L)return"draft";return L.state||"approved"}
+/* ---------- undo (this device, this week) ---------- */
+const UNDO={h:{},busy:false,next:null};
+function undoWrap(b){if(!b||b.__uw)return b;const sc=b.setSched&&b.setSched.bind(b),cc=b.setCell&&b.setCell.bind(b);
+  const rec=(k,op,label)=>{if(UNDO.busy||k!==key()||!S.sched)return;const h=UNDO.h[k]=UNDO.h[k]||[];const last=h[h.length-1],now=Date.now();
+    if(op.t==="cell"&&last&&last.ops[0].t==="cell"&&now-last.at<600&&!label){last.ops.push(op);last.at=now}else h.push({label:label||(op.t==="cell"?"Shift change":"Change"),ops:[op],at:now});if(h.length>30)h.shift()};
+  if(sc)b.setSched=function(k,doc){const lab=UNDO.next;UNDO.next=null;rec(k,{t:"bulk",prev:JSON.parse(JSON.stringify((S.sched&&S.sched.shifts)||{}))},lab||"Change");return sc(k,doc).then(r=>{setTimeout(renderAll,0);return r})};
+  if(cc)b.setCell=function(k,m,sid,d,v){const pv=cellVal(sid,d);rec(k,{t:"cell",sid,d,prev:pv?JSON.parse(JSON.stringify(pv)):null});return cc(k,m,sid,d,v).then(r=>{setTimeout(renderAll,0);return r})};
+  b.__uw=true;return b}
+function undoList(){return UNDO.h[key()]||[]}
+function undoBtn(){const h=undoList();if(S.readOnly||!h.length)return "";const L=h[h.length-1];return `<button class="btn" data-undo title="Undo: ${esc(L.label)}">↶ Undo</button>`}
+async function undoLast(){if(S.readOnly){toast("This week is locked.");return}const k=key(),h=UNDO.h[k];if(!h||!h.length){toast("Nothing to undo.");return}
+  const e=h.pop();UNDO.busy=true;try{for(const op of e.ops.slice().reverse()){if(op.t==="bulk")await backend.setSched(k,{...meta(),shifts:op.prev});else await backend.setCell(k,meta(),op.sid,op.d,op.prev)}toast("Undone: "+e.label)}catch(x){showErr(x)}finally{UNDO.busy=false;renderAll()}}
+document.addEventListener("click",e=>{if(e.target.closest("[data-undo]"))undoLast()});
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&(e.key==="z"||e.key==="Z")){const t=e.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;if($("#modalSlot")&&$("#modalSlot").innerHTML)return;if(S.tab!=="build"&&S.tab!=="schedule")return;e.preventDefault();undoLast()}});
 function lockedForMe(){const st=stState();if(st==="approved"&&chgEditable())return false;return st==="approved"||(st==="submitted"&&!isAdm())}
 /* ---------- store change requests (one department, on an approved week) ---------- */
 const CHG_REASONS={newhire:"New employee",urgent:"Call-out or emergency",other:"Other"};
@@ -1717,7 +1731,7 @@ async function boot(){
   attach(realBackend);
 }
 function attach(b){
-  backend=b;cfgLoaded=false;
+  backend=undoWrap(b);cfgLoaded=false;
   b.subCfg(c=>{cfgLoaded=true;S.cfg=c?{...DEFAULT_CFG,...c}:{...DEFAULT_CFG};if(!S.store||!S.cfg.stores.includes(S.store))S.store=(prefs.store&&S.cfg.stores.includes(prefs.store))?prefs.store:S.cfg.stores[0];renderAll();resub()});
   b.subStaff(o=>{const pend={};for(const[k,v]of Object.entries(S.staff))if(v&&v._pending)pend[k]=v;S.staff={...o,...pend};renderAll()});
   b.subGuides(o=>{S.guides=o;renderAll()});
@@ -2178,7 +2192,7 @@ function basicBoard(){if(!S.store)return"";
   const cnt=G=>all.filter(p=>inGrp(p,G)).length;const ppl=all.filter(p=>grpMatch(p));
   const chips=`<div class="bchips"><button class="bchip ${S.dept==="__all"?"on":""}" data-bdept="__all">${S.store==="Managers"?"All stores":"All departments"}<small>${all.length}</small></button>${groups.filter(G=>feAllSet().includes(G)).length>1?`<button class="bchip ${S.dept===FEALL?"on":""}" data-bdept="${FEALL}" title="Front End + Pricing + Stockers + Receiving together">${FEALL_L}<small>${all.filter(o=>gsetOf(o).some(g=>feAllSet().includes(g))).length}</small></button>`:""}${groups.map(G=>`<button class="bchip ${!allish()&&grp(S.dept)===G?"on":""}" data-bdept="${esc(G)}">${esc(G)}<small>${cnt(G)}</small></button>`).join("")}</div>`;
   const wk=`<div class="bweek"><button class="btn icon" data-bwk="prevWk" aria-label="Previous week">‹</button><div><b>Week ${weekNo(S.week,S.cfg.wkOffset)}</b><span>${rangeLabel(S.week)}</span></div><button class="btn icon" data-bwk="nextWk" aria-label="Next week">›</button><button class="btn sm" data-bwk="dueWk">Week to submit</button></div>`;
-  const acts=`<div class="bacts">${S.readOnly||chgOf()?"":`<button class="btn" data-bwk="copyPrev">Copy last week</button>`}<button class="btn" data-bwk="printBtn">Print</button><button class="btn" data-duties>📝 Duties &amp; notes</button>${S.readOnly?"":`<button class="btn bclear" data-bclear>🗑 ${S.dept==="__all"?"Clear week":"Clear "+esc(grp(S.dept))}</button>`}</div>`;
+  const acts=`<div class="bacts">${S.readOnly||chgOf()?"":`<button class="btn" data-bwk="copyPrev">Copy last week${S.dept==="__all"?"":`<span translate="no"> · ${esc(S.dept===FEALL?FEALL_L:grp(S.dept))}</span>`}</button>`}${undoBtn()}${""}<button class="btn" data-bwk="printBtn">Print</button><button class="btn" data-duties>📝 Duties &amp; notes</button>${S.readOnly?"":`<button class="btn bclear" data-bclear>🗑 ${S.dept==="__all"?"Clear week":"Clear "+esc(grp(S.dept))}</button>`}</div>`;
   return `<div class="bhead"><div><h2 class="wh" style="margin:0">Schedule</h2><p class="wsub" style="margin:2px 0 0"><span>Drag a name from the Off row onto a shift.</span> <span>Drag it back to Off to remove it, or click + to pick someone.</span> <span>Red means they can't work that day.</span></p></div>${wk}</div>
   <div class="bbar">${chips}${acts}</div>${S.readOnly?"":wAlertsHTML(ppl)}<div id="wBoard">${shiftGridHTML(true)}</div>`}
 function wStep4(){
@@ -2502,7 +2516,7 @@ function openGenerator(){
     catch(e){const c=e&&e.code;$("#gStatus").textContent=c==="aborted"||(e&&e.name==="AbortError")?"Stopped.":c==="not_granted"?"The schedule assistant isn't allowed on this page for you. Use Fast fill instead.":c==="rate_limited"?"Too many requests right now. Wait a minute or use Fast fill.":"The schedule assistant couldn't finish. Try again, or use Fast fill."}
     finally{ctl=null;const b=$("#gGo");if(b&&b.textContent==="Stop")b.textContent=result?"Try again":"Show preview"}
   };
-  $("#gApply").onclick=()=>{if(!result)return;const fxn=FIXED_N;backend.setSched(key(),{...meta(),shifts:result.sh}).then(()=>toast((fxn?fxn+" set-schedule days + ":"")+result.added.length+" shifts added")).catch(showErr);closeModal()};
+  $("#gApply").onclick=()=>{if(!result)return;const fxn=FIXED_N;UNDO.next="Fill automatically";backend.setSched(key(),{...meta(),shifts:result.sh}).then(()=>toast((fxn?fxn+" set-schedule days + ":"")+result.added.length+" shifts added")).catch(showErr);closeModal()};
 }
 /* ---------- chat assistant ---------- */
 const CH={open:false,msgs:[],staged:[],busy:false,ctl:null};
@@ -3062,9 +3076,9 @@ document.addEventListener("click",e=>{if(!e.target.closest("[data-bclear]"))retu
   const all=S.dept==="__all",G=all?null:grp(S.dept),GS=selSet();const sh=(S.sched&&S.sched.shifts)||{};let n=0;const next={};
   for(const[id,days]of Object.entries(sh)){const p=S.staff[id];const nd={};for(const[d,v]of Object.entries(days||{})){const drop=all||(p&&v&&v.s&&!v.off&&GS.includes(shG(p,v)))||(p&&v&&v.off&&GS.includes(grp(p.dept)));if(drop){if(v&&v.s&&!v.off)n++}else nd[d]=v}if(Object.keys(nd).length)next[id]=nd}
   openModal(`<h3>${all?"Clear the whole week?":"Clear "+esc(G)+"?"}</h3><div class="ctx">${esc(S.store)} · Week ${weekNo(S.week,S.cfg.wkOffset)} (${rangeLabel(S.week)})</div>
-    <p style="margin:0">This removes <b>${n} shift${n===1?"":"s"}</b> ${all?"in every department":"in "+esc(G)} so you can start fresh. Employees and their availability stay. This can't be undone.</p>
+    <p style="margin:0">This removes <b>${n} shift${n===1?"":"s"}</b> ${all?"in every department":"in "+esc(G)} so you can start fresh. Employees and their availability stay. You can <b>↶ Undo</b> right after.</p>
     <div class="row"><div class="spacer"></div><button class="btn" data-close>Cancel</button><button class="btn danger" id="doBClear">Yes, clear ${all?"week":esc(G)}</button></div>`);
-  $("#doBClear").onclick=()=>{backend.setSched(key(),{...meta(),shifts:next}).catch(showErr);closeModal();toast(all?"Week cleared":G+" cleared")}});
+  $("#doBClear").onclick=()=>{UNDO.next=all?"Clear week":"Clear "+G;backend.setSched(key(),{...meta(),shifts:next}).catch(showErr);closeModal();toast(all?"Week cleared":G+" cleared")}});
 document.addEventListener("click",e=>{if(!e.target.closest("#gClearAll"))return;const pre=skey(S.store)+"__";const ids=Object.keys(S.guides||{}).filter(k=>k.startsWith(pre));
   openModal(`<h3>Clear the whole staffing guide for ${esc(S.store)}?</h3><div class="ctx">${ids.length} department${ids.length===1?"":"s"} set up</div><p style="margin:0">This removes the numbers for every department at ${esc(S.store)} so you can start over. Schedules and employees aren't touched. Other stores aren't touched.</p>
     <div class="row"><div class="spacer"></div><button class="btn" data-close>Cancel</button><button class="btn danger" id="gClearYes">Yes, clear ${esc(S.store)}</button></div>`);
@@ -3072,16 +3086,26 @@ document.addEventListener("click",e=>{if(!e.target.closest("#gClearAll"))return;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-bdept]");if(b){S.dept=b.dataset.bdept;savePrefs();renderAll();return}
   const w=e.target.closest("[data-bwk]");if(w){const t=document.getElementById(w.dataset.bwk);if(t)t.click()}});
 $("#copyPrev").onclick=()=>{
-  openModal(`<h3>Copy last week?</h3><div class="ctx">Copies every shift from Week ${weekNo(addDays(S.week,-7),S.cfg.wkOffset)} into Week ${weekNo(S.week,S.cfg.wkOffset)} for ${esc(S.store)}. This replaces anything already scheduled this week.</div>
-  <div class="row"><div class="spacer"></div><button class="btn" data-close>Cancel</button><button class="btn primary" id="doCopy">Copy shifts</button></div>`);
+  const all=S.dept==="__all",GS=selSet(),G=all?null:(S.dept===FEALL?FEALL_L:grp(S.dept));const pw=weekNo(addDays(S.week,-7),S.cfg.wkOffset),tw=weekNo(S.week,S.cfg.wkOffset);
+  openModal(`<h3>${all?"Copy last week?":"Copy last week for "+esc(G)+"?"}</h3><div class="ctx">${esc(S.store)} · Week ${pw} → Week ${tw}</div>
+  <p style="margin:0">${all?"Copies every shift in <b>all departments</b> from last week. This replaces anything already scheduled this week.":"Copies only <b>"+esc(G)+"</b> shifts from last week. This replaces the "+esc(G)+" shifts already on this week. Other departments aren't touched."}</p>
+  <p class="note" style="margin:0">Changed your mind? Use <b>↶ Undo</b> right after.</p>
+  <div class="row"><div class="spacer"></div><button class="btn" data-close>Cancel</button><button class="btn primary" id="doCopy">${all?"Copy all departments":"Copy "+esc(G)}</button></div>`);
   $("#doCopy").onclick=async()=>{const pk=S.store.replace(/[^A-Za-z0-9_-]/g,"_")+"_"+ymd(addDays(S.week,-7));const prev=await backend.getSched(pk).catch(()=>null);
     if(!prev||!prev.shifts){closeModal();toast("Last week has no shifts to copy.");return}
-    await backend.setSched(key(),{...meta(),shifts:JSON.parse(JSON.stringify(prev.shifts))}).catch(showErr);closeModal();toast("Last week copied")};
+    if(all){UNDO.next="Copy last week";await backend.setSched(key(),{...meta(),shifts:JSON.parse(JSON.stringify(prev.shifts))}).catch(showErr);closeModal();toast("Last week copied");return}
+    const inG=(p,v)=>!!(p&&v&&((v.s&&!v.off&&GS.includes(shG(p,v)))||(v.off&&GS.includes(grp(p.dept)))));
+    const cur=(S.sched&&S.sched.shifts)||{},next={};
+    for(const[id,days]of Object.entries(cur)){const p=S.staff[id];const nd={};for(const[d,v]of Object.entries(days||{}))if(!inG(p,v))nd[d]=v;if(Object.keys(nd).length)next[id]=nd}
+    let n=0;for(const[id,days]of Object.entries(prev.shifts)){const p=S.staff[id];if(!p||p._pending||p.store!==S.store)continue;
+      for(const[d,v]of Object.entries(days||{})){if(!inG(p,v))continue;next[id]=next[id]||{};if(next[id][d]==null){next[id][d]=JSON.parse(JSON.stringify(v));if(v.s&&!v.off)n++}}}
+    if(!n){closeModal();toast("Last week has no "+G+" shifts to copy.");return}
+    UNDO.next="Copy last week · "+G;await backend.setSched(key(),{...meta(),shifts:next}).catch(showErr);closeModal();toast(n+" "+G+" shift"+(n===1?"":"s")+" copied from last week")};
 };
 $("#clearWeek").onclick=()=>{
   openModal(`<h3>Clear this week?</h3><div class="ctx">Removes every shift for ${esc(S.store)}, Week ${weekNo(S.week,S.cfg.wkOffset)} (all departments). Staff and availability stay.</div>
   <div class="row"><div class="spacer"></div><button class="btn" data-close>Cancel</button><button class="btn primary" id="doClear">Clear week</button></div>`);
-  $("#doClear").onclick=()=>{backend.setSched(key(),{...meta(),shifts:{}}).catch(showErr);closeModal();toast("Week cleared")};
+  $("#doClear").onclick=()=>{UNDO.next="Clear week";backend.setSched(key(),{...meta(),shifts:{}}).catch(showErr);closeModal();toast("Week cleared")};
 };
 $("#pAdd").onclick=()=>{const label=$("#pLabel").value.trim()||"Shift",start=$("#pStart").value,end=$("#pEnd").value;if(!start||!end||start===end){toast("Enter a start and end time.");return}
   backend.saveCfg({...S.cfg,presets:[...S.cfg.presets,{label,start,end}].sort((a,b)=>toMin(a.start)-toMin(b.start))}).catch(showErr);$("#pLabel").value=""};
@@ -3263,6 +3287,7 @@ const DAY_ES={Sun:"Dom",Mon:"Lun",Tue:"Mar",Wed:"Mié",Thu:"Jue",Fri:"Vie",Sat:"
 const DAYL_ES={Sunday:"Domingo",Monday:"Lunes",Tuesday:"Martes",Wednesday:"Miércoles",Thursday:"Jueves",Friday:"Viernes",Saturday:"Sábado",Sundays:"domingos",Mondays:"lunes",Tuesdays:"martes",Wednesdays:"miércoles",Thursdays:"jueves",Fridays:"viernes",Saturdays:"sábados"};
 const MON_ES={Jan:"ene",Feb:"feb",Mar:"mar",Apr:"abr",May:"may",Jun:"jun",Jul:"jul",Aug:"ago",Sep:"sep",Oct:"oct",Nov:"nov",Dec:"dic"};
 const ES={
+"↶ Undo":"↶ Deshacer","Copy last week?":"¿Copiar semana pasada?","Copy all departments":"Copiar todos los departamentos","Copies every shift in ":"Copia todos los turnos en ","all departments":"todos los departamentos"," from last week. This replaces anything already scheduled this week.":" de la semana pasada. Reemplaza lo que ya está en esta semana.","Changed your mind? Use ":"¿Cambiaste de opinión? Usa "," right after.":" justo después.","Nothing to undo.":"No hay nada que deshacer.","Last week copied":"Semana pasada copiada",
 "✏️ Request a change":"✏️ Pedir un cambio","Request a change":"Pedir un cambio","Which department?":"¿Qué departamento?","Why?":"¿Por qué?","What needs to change?":"¿Qué hay que cambiar?","Send request":"Enviar solicitud","New employee":"Empleado nuevo","Call-out or emergency":"Faltó alguien o emergencia","Other":"Otro","Change request sent. Waiting for the admin.":"Solicitud enviada. Esperando al administrador.","Cancel request":"Cancelar solicitud","Send change to admin":"Enviar cambio al administrador","Send change to admin?":"¿Enviar cambio al administrador?","Keep editing":"Seguir editando","Send to admin":"Enviar al administrador","Change sent. Waiting for the admin to approve.":"Cambio enviado. Esperando la aprobación del administrador.","The admin declined your change request.":"El administrador rechazó tu solicitud de cambio.","No shift changes yet.":"Todavía no hay cambios de turnos.","Added":"Agregado","Removed":"Quitado","Changed":"Cambiado","Only this department can be changed. Your team still sees the posted schedule until the admin approves.":"Solo se puede cambiar este departamento. Tu equipo sigue viendo el horario publicado hasta que el administrador lo apruebe.","Pick this department to edit it. Other departments stay locked.":"Elige este departamento para editarlo. Los demás departamentos siguen bloqueados.","The admin opens just this department for you. Every other department stays locked, and your team keeps seeing the posted schedule until the change is approved.":"El administrador abre solo este departamento para ti. Los demás siguen bloqueados y tu equipo sigue viendo el horario publicado hasta que se apruebe el cambio.","This department locks again while the admin reviews it.":"Este departamento se bloquea otra vez mientras el administrador lo revisa.","Note for the admin (optional)":"Nota para el administrador (opcional)",
 "🗑 Clear numbers":"🗑 Borrar números","Staffing by shift":"Personal por turno",
 "← Home":"← Inicio","Add new hires (+ Add employee), fix departments, or remove anyone who left.":"Agrega nuevos (+ Agregar empleado), corrige departamentos o quita a quien ya no trabaja.","Click Edit on an employee and tick the days they can't work this week.":"Haz clic en Editar y marca los días que no puede trabajar esta semana.",
