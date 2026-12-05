@@ -118,7 +118,7 @@ details.dsumwrap{margin-top:6px}details.dsumwrap>summary{cursor:pointer;font-wei
 <script>const SUPABASE_URL="https://httiqzrqpwfqpgctlmey.supabase.co";const SUPABASE_ANON_KEY="sb_publishable_hk5V9IDwfCfQPSJKJqaBeg_Bq_QX7vi";
 window.SUPABASE_URL=SUPABASE_URL;window.SUPABASE_ANON_KEY=SUPABASE_ANON_KEY;</script>
 </head><body>
-<!-- vsb-build 2026-12-05a --><title>Vista Schedule Builder</title>
+<!-- vsb-build 2026-12-05b --><title>Vista Schedule Builder</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
@@ -979,8 +979,8 @@ const CHG_REASONS={newhire:"New employee",urgent:"Call-out or emergency",other:"
 function chgWho(x){const a=(x.emps||[]).slice();if(x.newName)a.push(x.newName+" (new)");return a.join(", ")}
 function chgPeople(G){return Object.values(S.staff).filter(p=>p&&!p._pending&&p.store===S.store&&(grp(p.dept)===G||inGrp(p,G))).map(p=>p.name).sort((a,b)=>a.localeCompare(b))}
 function chgOf(){const L=S.lock;const c=L&&L.chg;return c&&["asked","open","sent"].includes(c.state)?c:null}
-function chgEditable(){const c=chgOf();return !!(c&&c.state==="open"&&S.canEdit&&!isAdm()&&S.dept!=="__all"&&grp(S.dept)===c.dept)}
-function chgSync(){if(!S.lock||!S.lock.chg||stState()!=="approved"||isAdm()||!S.canEdit)return;const k=key();const ro=lockedForMe();S.readOnly=ro;if(ro)LOCKED.add(k);else LOCKED.delete(k)}
+function chgEditable(){const c=chgOf();return !!(c&&c.state==="open"&&LOCK&&S.dept!=="__all"&&grp(S.dept)===c.dept)}
+function chgSync(){if(!S.lock||!S.lock.chg||stState()!=="approved"||!LOCK)return;const k=key();const ro=lockedForMe();S.readOnly=ro;if(ro)LOCKED.add(k);else LOCKED.delete(k)}
 function chgDiff(dept){const cell=v=>v==null?"—":v==="off"?"Off":Array.isArray(v)?fmtRange(v[0],v[1]):"—";
   const inD=r=>r.dept===dept||r.days.some(v=>Array.isArray(v)&&v[2]===dept);
   const before={},after={};((S.pub&&S.pub.rows)||[]).filter(inD).forEach(r=>before[r.name]=r);pubSnapshot().filter(inD).forEach(r=>after[r.name]=r);
@@ -1026,7 +1026,7 @@ function watchLock(){if(unsubLock){unsubLock();unsubLock=null}if(!backend||!back
   unsubLock=backend.subLock(k,d=>{if(k!==key())return;S.lock=d||null;if(lockedForMe())LOCKED.add(k);else LOCKED.delete(k);S.readOnly=lockedForMe();if(d&&d.chg&&!S.pub)loadPub();renderAll();updFinal();SUBS.at=0})}
 function lockBannerHTML(){if(!S.store||!(S.tab==="schedule"||S.tab==="build"||S.tab==="sum"))return"";const st=stState(),adm=isAdm(),L=S.lock||{};
   if(st==="approved"){const posted=isPosted(L);const cb=chgBannerHTML();if(chgOf())return cb;
-    const rq=S.canEdit&&!adm?`<button class="btn" data-lock="chgask">✏️ Request a change</button>`:"";
+    const rq=LOCK?`<button class="btn" data-lock="chgask">✏️ Request a change</button>`:"";
     if(adm)return cb+`<div class="lockban"><span class="lki">🔒</span><div><b>Approved and locked.</b> ${posted?`<span class="spill sp-ok">Posted ${fdt(L.postedAt||L.approvedAt)}</span>`:`<span class="spill sp-sub">Waiting for the store to post it</span>`}<br><span class="note">Approved ${fdt(L.approvedAt||L.at)}. Unlock it to make changes.</span></div><div class="spacer"></div><button class="btn" data-lock="unlock">Unlock</button></div>`;
     return cb+(posted?`<div class="lockban posted"><span class="lki">✅</span><div><b>Posted! Your team can see this schedule.</b><br><span class="note">Posted ${fdt(L.postedAt||L.approvedAt)}. Shifts are locked. New employee or urgent change? Request a change for one department.</span></div><div class="spacer"></div>${rq}<button class="btn" data-final="link">📲 Employee link</button></div>`
       :`<div class="lockban topost"><span class="lki">🎉</span><div><b>The admin approved this schedule.</b><br><span class="note">Post it so your employees can see it on their schedule link.</span></div><div class="spacer"></div>${rq}<button class="btn primary big" data-lock="post">📣 Post to employees</button></div>`)}
@@ -1072,7 +1072,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-lock
       if(fixes.some(f=>!f.note)&&!note){toast("Add a short note for each department you picked.");return}
       try{await backend.saveLock(k,statusDoc("revise",{note,fixes,revisedAt:new Date().toISOString()}));closeModal();toast("Sent back to "+S.store)}catch(x){showErr(x)}};return}
   if(a.startsWith("chg")){const L=S.lock||{},c=L.chg||{},now=new Date().toISOString();const put=async(chg,msg)=>{try{await backend.saveLock(k,{...L,chg});closeModal();if(msg)toast(msg)}catch(x){showErr(x)}};
-    if(a==="chgask"){if(!isAdm()&&S.canEdit&&!S.dept)S.dept="__all";const gs=storeGroups();const pre=S.dept!=="__all"?grp(S.dept):"";
+    if(a==="chgask"){if(LOCK&&!S.dept)S.dept="__all";const gs=storeGroups();const pre=S.dept!=="__all"?grp(S.dept):"";
       openModal(`<h3>Request a change</h3><div class="ctx">${esc(S.store)} · Week ${weekNo(S.week,S.cfg.wkOffset)} (${rangeLabel(S.week)})</div>
       <p class="note" style="margin:0">The admin opens just this department for you. Every other department stays locked, and your team keeps seeing the posted schedule until the change is approved.</p>
       <label class="field"><span>Which department?</span><select id="chgDept">${gs.map(G=>`<option ${G===pre?"selected":""}>${esc(G)}</option>`).join("")}</select></label>
@@ -1323,14 +1323,14 @@ function startHTML(){if(!S.store)return"";const h=new Date().getHours();const gr
     {k:"review",t:"Review days & hours",sub:!n?"Build the schedule first.":(ov||un)?`${ov} over · ${un} under. Fix what you can, then mark it reviewed.`:"Nobody is over or under.",done:n>0&&revOK(),btns:n?[["Open Summary",'data-sgo="sum"'],locked?null:[revOK()?"Undo":"✓ Reviewed",revOK()?'data-ck="unreview"':'data-ck="review"',!revOK()]]:[]},
     {k:"submit",t:st==="revise"?"RESUBMIT for review":"Submit for review",rev:st==="revise",sub:sent?`Sent ${fdt(L.submittedAt||L.at)}`:st==="revise"?"The admin asked for changes. Fix these on the schedule, then resubmit.":"Send it to the admin when it's ready.",done:sent,extra:st==="revise"?`<div class="revbox"><b>Admin's notes:</b>${fixesHTML(L)}</div>`:"",btns:!sent&&n?(st==="revise"?[["Open Schedule",'data-sgo="build"'],["↩ Resubmit for review",'data-lock="submit"',true]]:[["Submit to admin",'data-lock="submit"',true]]):[]},
     {k:"approve",t:"Wait for approval",sub:st==="approved"?`Approved ${fdt(L.approvedAt||L.at)}`:st==="submitted"?"The admin is reviewing it. You'll see the result here.":st==="revise"?"Waiting for you to resubmit.":"After you submit, the admin approves it or asks for changes.",done:st==="approved",btns:[]},
-    {k:"post",t:"Post & share with employees",sub:posted?"Posted! Employees can see it on their schedule link.":st==="approved"?"Approved! Post it, then share the link with your team.":"After approval, post it so employees can see it.",done:posted,btns:(st==="approved"&&!posted?[["📣 Post to employees",'data-lock="post"',true]]:posted?[["📲 Share employee link",'data-final="link"',true]]:[]).concat(st==="approved"&&S.canEdit&&!isAdm()&&!chgOf()?[["✏️ Request a change",'data-lock="chgask"']]:[])}];
+    {k:"post",t:"Post & share with employees",sub:posted?"Posted! Employees can see it on their schedule link.":st==="approved"?"Approved! Post it, then share the link with your team.":"After approval, post it so employees can see it.",done:posted,btns:(st==="approved"&&!posted?[["📣 Post to employees",'data-lock="post"',true]]:posted?[["📲 Share employee link",'data-final="link"',true]]:[]).concat(st==="approved"&&LOCK&&!chgOf()?[["✏️ Request a change",'data-lock="chgask"']]:[])}];
   let cur=steps.findIndex(x=>!x.done);if(st==="revise")cur=steps.findIndex(x=>x.k==="submit");const doneN=steps.filter(x=>x.done).length;
   const stepHTML=(x,i)=>`<div class="dstep ${x.done?"ok":""} ${i===cur?"cur":""} ${x.rev?"rev":""}" data-k="${x.k}"><span class="dnum">${x.done?"✓":i+1}</span><div class="dtxt"><b>${x.t}</b><span class="note">${x.sub}</span>${x.extra||""}</div><div class="dbtns">${x.btns.filter(Boolean).map(([l,a,pri])=>`<button class="btn ${pri&&i===cur?"primary":""} ${i===cur?"":"sm"}" ${a}>${l}</button>`).join("")}</div></div>`;
   const statusTxt=posted?"Posted ✓":st==="approved"?"Approved · ready to post":st==="submitted"?"Submitted · waiting for approval":st==="revise"?"Changes requested":late?"Late · not submitted":"Not submitted yet";
   return `<div class="hello"><h2><span>${greet}</span>, ${esc(S.store)}! 👋</h2></div>
   ${st==="approved"&&!isAdm()&&S.lock&&S.lock.chg?`<div style="margin-bottom:14px">${chgBannerHTML()}</div>`:""}<div class="dweek"><div class="dwl"><div class="dwk"><span>Schedule for</span> <span>Week</span> ${weekNo(S.week,S.cfg.wkOffset)}</div><div class="dwr">${rangeLabel(S.week)}</div><div class="dwd ${late?"late":""}"><span>Due</span> ${dueTxt}</div></div>
     <div class="dwnav"><button class="btn" data-hwk="prevWk" aria-label="Previous week">‹</button><button class="btn" data-hwk="dueWk">Week to submit</button><button class="btn" data-hwk="nextWk" aria-label="Next week">›</button></div>
-    <div class="dwst"><span class="spill ${posted||st==="approved"?"sp-ok":st==="submitted"?"sp-sub":st==="revise"||late?"sp-rev":"sp-draft"}">${statusTxt}</span><div class="dprog"><i style="width:${(doneN/steps.length*100).toFixed(0)}%"></i></div><span class="note"><span>${doneN} of ${steps.length} done</span></span>${st==="approved"&&S.canEdit&&!isAdm()&&!chgOf()?`<button class="btn" data-lock="chgask" style="margin-top:8px">✏️ Request a change</button>`:""}</div></div>
+    <div class="dwst"><span class="spill ${posted||st==="approved"?"sp-ok":st==="submitted"?"sp-sub":st==="revise"||late?"sp-rev":"sp-draft"}">${statusTxt}</span><div class="dprog"><i style="width:${(doneN/steps.length*100).toFixed(0)}%"></i></div><span class="note"><span>${doneN} of ${steps.length} done</span></span>${st==="approved"&&LOCK&&!chgOf()?`<button class="btn" data-lock="chgask" style="margin-top:8px">✏️ Request a change</button>`:""}</div></div>
   <div class="card dsteps"><h3 class="sec" style="margin:0 0 4px"><span>Your steps this week</span></h3>${steps.map(stepHTML).join("")}</div>`}
 const CK={k:null,doc:null,loading:false};
 async function loadCK(){const k=key();if(!S.store||!backend||!backend.getRev||CK.k===k||CK.loading)return;CK.loading=true;try{CK.doc=await backend.getRev(k+"__ck")}catch(e){CK.doc=null}CK.k=k;CK.loading=false;if(S.tab==="start")renderStart()}
