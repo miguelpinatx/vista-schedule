@@ -119,7 +119,7 @@ details.dsumwrap{margin-top:6px}details.dsumwrap>summary{cursor:pointer;font-wei
 <script>const SUPABASE_URL="https://httiqzrqpwfqpgctlmey.supabase.co";const SUPABASE_ANON_KEY="sb_publishable_hk5V9IDwfCfQPSJKJqaBeg_Bq_QX7vi";
 window.SUPABASE_URL=SUPABASE_URL;window.SUPABASE_ANON_KEY=SUPABASE_ANON_KEY;</script>
 </head><body>
-<!-- vsb-build 2026-12-14b --><title>Vista Schedule Builder</title>
+<!-- vsb-build 2026-12-29a --><title>Vista Schedule Builder</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
@@ -1289,9 +1289,50 @@ function sheetFrom(X,rows){const ws=X.utils.aoa_to_sheet(rows);const NC=9;ws["!c
   });
   ws["!merges"]=merges;ws["!rows"]=hts;ws["!pageSetup"]={orientation:"landscape",fitToWidth:1,fitToHeight:0};ws["!margins"]={left:0.3,right:0.3,top:0.4,bottom:0.4,header:0.2,footer:0.2};return ws}
 async function getSchedFor(st,wk){const k=st.replace(/[^A-Za-z0-9_-]/g,"_")+"_"+ymd(wk);if(st===S.store&&ymd(wk)===ymd(S.week)&&S.sched)return S.sched;return await backend.getSched(k).catch(()=>null)}
-async function exportExcel(stores){try{toast("Preparing Excel…");const X=await loadXLSX();const wk=S.week;const wb=X.utils.book_new();
-    for(const st of stores){const doc=await getSchedFor(st,wk);const ws=sheetFrom(X,storeSheetRows(st,wk,doc&&doc.shifts));X.utils.book_append_sheet(wb,ws,st.slice(0,31))}
-    const name=(stores.length===1?stores[0].replace(/\s+/g,"-"):"All-stores")+"_Week"+weekNo(wk,S.cfg.wkOffset)+"_"+ymd(wk)+".xlsx";X.writeFile(wb,name);toast("Downloaded "+name)}catch(e){showErr(e)}}
+/* ---------- Excel: store format (one tab per department, shift rows x days) ---------- */
+function deptBook(X,st,wk,shifts){const sh=shifts||{};const cv=(id,d)=>sh[id]&&sh[id][d]||null;const r2=x=>Math.round(x*100)/100;
+  const ppl=Object.entries(S.staff).map(([id,s])=>({id,...s})).filter(s=>s&&!s._pending&&s.store===st);
+  const groups=[...new Set(ppl.flatMap(p=>gsetOf(p)))].sort((a,b)=>deptOrder(a)-deptOrder(b));
+  const sat=addDays(wk,6);const wl=MON[wk.getMonth()]+wk.getDate()+"-"+MON[sat.getMonth()]+sat.getDate();
+  const tm=t=>xt(t).replace(" ","");const wb=X.utils.book_new();const used=new Set();
+  const F="Tahoma",BK="000000";const thin={style:"thin",color:{rgb:BK}},med={style:"medium",color:{rgb:BK}};const box={top:thin,bottom:thin,left:thin,right:thin};
+  const font=o=>({name:F,sz:12,color:{rgb:"000000"},...o});const C=(r,c)=>X.utils.encode_cell({r,c});
+  for(const G of groups){const ps=ppl.filter(p=>inGrp(p,G));const secs=new Map();const dayH=[0,0,0,0,0,0,0];
+    for(const p of ps){const sec=grp(p.dept)===G?p.dept:G;for(let d=0;d<7;d++){const v=cv(p.id,d);if(!v||!v.s||v.off||shG(p,v)!==G)continue;
+      if(!secs.has(sec))secs.set(sec,new Map());const m=secs.get(sec);const k=v.s+"-"+v.e;if(!m.has(k))m.set(k,{s:v.s,e:v.e,d:[[],[],[],[],[],[],[]]});m.get(k).d[d].push(p.name);dayH[d]+=hoursOf(v,S.cfg)}}
+    const so=x=>x===G?-1:deptOrder(x);const secList=[...secs.keys()].sort((a,b)=>so(a)-so(b)||a.localeCompare(b));const labelSecs=secList.length>1||(secList.length===1&&secList[0]!==G&&isFE(G));
+    const rows=[],K=[];const P=(k,r)=>{rows.push(r);K.push(k)};
+    P("wk",[wl]);P("dept",[(G===FE?"Cashiers":G).toUpperCase()]);
+    P("hd1",["HRS",...DAYS.map((x,d)=>{const t=addDays(wk,d);return(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())-Date.UTC(1899,11,30))/864e5})]);P("hd2",["",...DAYS_LONG.map(x=>x.toUpperCase())]);
+    secList.forEach((sec,si)=>{if(labelSecs&&si>0)P("sec",[sec.toUpperCase()]);
+      const ord=[...secs.get(sec).values()].sort((a,b)=>toMin(a.s)-toMin(b.s)||toMin(a.e)-toMin(b.e));
+      for(const r of ord){r.d.forEach(x=>x.sort((a,b)=>a.localeCompare(b)));const n=Math.max(1,...r.d.map(x=>x.length));for(let i=0;i<n;i++)P("row",[tm(r.s)+"-"+tm(r.e),...r.d.map(x=>x[i]||"")])}});
+    if(!secList.length)P("none",["No shifts scheduled"]);
+    const ws=X.utils.aoa_to_sheet(rows);const last=K.length-1;const merges=[],hts=[];const NC=8;
+    K.forEach((k,r)=>{const all=st=>{for(let c=0;c<NC;c++){const a=C(r,c);if(!ws[a])ws[a]={t:"s",v:""};ws[a].s=st}};
+      if(k==="wk"){all({font:font({bold:true}),alignment:{horizontal:"right",vertical:"center"},border:{top:med,bottom:thin,left:med,right:med}});merges.push({s:{r,c:0},e:{r,c:NC-1}});hts[r]={hpt:20}}
+      else if(k==="dept"){all({font:font({bold:true,sz:13}),fill:{fgColor:{rgb:"FEF2CB"}},alignment:{horizontal:"center",vertical:"center"},border:{top:thin,bottom:thin,left:med,right:med}});merges.push({s:{r,c:0},e:{r,c:NC-1}});hts[r]={hpt:22}}
+      else if(k==="hd1"||k==="hd2"){const mb={top:med,bottom:med,left:med,right:med};all({font:k==="hd1"?{name:"Arial",sz:10,color:{rgb:"000000"}}:font({sz:10}),alignment:{horizontal:"center",vertical:"center"},border:mb,numFmt:"d-mmm"});ws[C(r,0)].s={font:font(),alignment:{horizontal:"center",vertical:"center"},border:mb};if(k==="hd1")for(let c=1;c<NC;c++)ws[C(r,c)].z="d-mmm";if(k==="hd1")merges.push({s:{r,c:0},e:{r:r+1,c:0}});hts[r]={hpt:18}}
+      else if(k==="sec"){all({font:font({bold:true,sz:13}),fill:{fgColor:{rgb:"FEF2CB"}},alignment:{horizontal:"center",vertical:"center"},border:{top:med,bottom:med,left:med,right:med}});merges.push({s:{r,c:0},e:{r,c:NC-1}});hts[r]={hpt:20}}
+      else if(k==="row"||k==="none"){all({font:font(),alignment:{horizontal:"center",vertical:"center"},border:box});ws[C(r,0)].s={font:font(),alignment:{horizontal:"center",vertical:"center"},border:{...box,left:med}};ws[C(r,NC-1)].s={...ws[C(r,NC-1)].s,border:{...box,right:med}};if(k==="none"){ws[C(r,0)].s={...ws[C(r,0)].s,font:font({italic:true,color:{rgb:"6B6B6B"}})};merges.push({s:{r,c:0},e:{r,c:NC-1}})}if(r===last)for(let c=0;c<NC;c++){const q=ws[C(r,c)];q.s={...q.s,border:{...q.s.border,bottom:med}}}hts[r]={hpt:21}}
+      else if(k==="tot"){all({font:font({bold:true,sz:11}),fill:{fgColor:{rgb:"FFF4D0"}},alignment:{horizontal:"center"},border:{...box,top:med},numFmt:"0.0"});ws[C(r,0)].s={...ws[C(r,0)].s,border:{...box,top:med,left:med}};ws[C(r,NC-1)].s={...ws[C(r,NC-1)].s,border:{...box,top:med,right:med}};hts[r]={hpt:19}}
+      else if(k==="wtot"){all({font:font({bold:true,sz:11}),fill:{fgColor:{rgb:"FFF4D0"}},alignment:{horizontal:"right"},border:{top:thin,bottom:med,left:med,right:med}});merges.push({s:{r,c:0},e:{r,c:NC-1}});hts[r]={hpt:19}}});
+    ws["!merges"]=merges;ws["!rows"]=hts;ws["!cols"]=[{wch:19},...DAYS.map(()=>({wch:14}))];
+    ws["!pageSetup"]={orientation:"landscape",fitToWidth:1,fitToHeight:0};ws["!margins"]={left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2};
+    let nm=(G===FE?"Cashiers":G).toUpperCase().replace(/[\[\]:*?\/\\]/g," ").slice(0,31);let b=nm,i=2;while(used.has(nm))nm=b.slice(0,28)+" "+(i++);used.add(nm);X.utils.book_append_sheet(wb,ws,nm)}
+  if(!groups.length){const ws=X.utils.aoa_to_sheet([[st+"   "+wl],["No employees in this store yet"]]);X.utils.book_append_sheet(wb,ws,"SCHEDULE")}
+  return{wb,wl}}
+function xlsxPrintBytes(X,wb){const z=X.CFB.read(X.write(wb,{type:"binary",bookType:"xlsx"}),{type:"binary"});
+  z.FullPaths.forEach((p,i)=>{if(!/xl\/worksheets\/sheet\d+\.xml$/.test(p))return;const f=z.FileIndex[i];let x=new TextDecoder().decode(new Uint8Array(f.content));
+    if(!/<sheetPr/.test(x))x=x.replace(/(<worksheet[^>]*>)/,'$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+    x=x.replace(/(<pageMargins[^>]*\/>)/,'<printOptions horizontalCentered="1"/>$1<pageSetup paperSize="1" orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
+    f.content=new TextEncoder().encode(x);f.size=f.content.length});
+  return X.CFB.write(z,{fileType:"zip",type:"array",compression:true})}
+function xlsxSave(bytes,name){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+async function exportExcel(stores){try{toast("Preparing Excel…");const X=await loadXLSX();const wk=S.week;let n=0;
+    for(const st of stores){const doc=await getSchedFor(st,wk);const{wb,wl}=deptBook(X,st,wk,doc&&doc.shifts);
+      const name=st.replace(/\s+/g,"-")+"_Schedules_"+wl+"_Week"+weekNo(wk,S.cfg.wkOffset)+".xlsx";xlsxSave(xlsxPrintBytes(X,wb),name);n++;if(stores.length>1)await new Promise(r=>setTimeout(r,600))}
+    toast(n===1?"Downloaded "+stores[0]+" schedule":"Downloaded "+n+" store files")}catch(e){showErr(e)}}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-xls]");if(!b)return;const v=b.dataset.xls;exportExcel(v==="__all"?S.cfg.stores:[v||S.store])});
 
 /* ---------- admin top tabs ---------- */
